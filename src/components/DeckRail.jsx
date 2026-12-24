@@ -8,7 +8,9 @@ export default function DeckRail({
   activeDeckId,
   disabled,
   sessions,
+  desktopOpen,
   mobileOpen,
+  onToggleDesktop,
   onCloseMobile,
   onSelectDeck,
   onCreateDeck,
@@ -40,7 +42,6 @@ export default function DeckRail({
 
   const filteredCustom = customDecks.filter(matchesFilter);
   const filteredBuiltin = builtinDecks.filter(matchesFilter);
-
   const activeCustomDeck = customDecks.find((d) => d.id === activeDeckId);
 
   const handleTogglePlay = async (session) => {
@@ -58,7 +59,7 @@ export default function DeckRail({
     setPlayingSessionId(session.id);
   };
 
-  const railContent = (
+  const railContent = (isMobileDrawer) => (
     <aside className="deck-rail" aria-label="Topic decks and practice history">
       <div className="rail-header">
         <div className="rail-tabs" role="tablist" aria-label="Side panel view">
@@ -82,16 +83,15 @@ export default function DeckRail({
             {sessions.length > 0 && <span className="rail-badge">{sessions.length}</span>}
           </button>
         </div>
-        {mobileOpen && (
-          <button
-            type="button"
-            className="rail-close-mobile"
-            onClick={onCloseMobile}
-            aria-label="Close deck drawer"
-          >
-            ✕
-          </button>
-        )}
+        <button
+          type="button"
+          className="rail-collapse-btn"
+          onClick={isMobileDrawer ? onCloseMobile : onToggleDesktop}
+          aria-label={isMobileDrawer ? 'Close deck drawer' : 'Hide sidebar'}
+          title={isMobileDrawer ? 'Close' : 'Hide sidebar'}
+        >
+          {isMobileDrawer ? '✕' : '«'}
+        </button>
       </div>
 
       {tab === 'decks' ? (
@@ -328,7 +328,7 @@ export default function DeckRail({
 
   return (
     <>
-      <div className="deck-rail-desktop">{railContent}</div>
+      {desktopOpen && <div className="deck-rail-desktop">{railContent(false)}</div>}
       {mobileOpen && (
         <div
           className="deck-drawer-backdrop"
@@ -337,7 +337,7 @@ export default function DeckRail({
             if (e.target === e.currentTarget) onCloseMobile();
           }}
         >
-          <div className="deck-drawer-panel">{railContent}</div>
+          <div className="deck-drawer-panel">{railContent(true)}</div>
         </div>
       )}
     </>

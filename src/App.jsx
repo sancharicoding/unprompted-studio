@@ -75,13 +75,16 @@ export default function App() {
   const [recordMic, setRecordMic] = useState(() => readBool('record_mic', true));
   const [quickSpin, setQuickSpin] = useState(() => readBool('quick_spin', false));
   const [muted, setMuted] = useState(() => readBool('muted', false));
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() =>
+    readBool('sidebar_open', true)
+  );
 
   // Sessions history
   const [sessions, setSessions] = useState(() => readJSON('sessions', []));
 
   // UI state
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [deckModalState, setDeckModalState] = useState(null); // null | { mode: 'new' | 'edit', deck?: ... }
+  const [deckModalState, setDeckModalState] = useState(null);
   const [toast, setToast] = useState('');
 
   const allDecks = useMemo(() => [...customDecks, ...BUILTIN_DECKS], [customDecks]);
@@ -136,6 +139,7 @@ export default function App() {
   useEffect(() => writeNumber('prep_seconds', prepSeconds), [prepSeconds]);
   useEffect(() => writeBool('record_mic', recordMic), [recordMic]);
   useEffect(() => writeBool('quick_spin', quickSpin), [quickSpin]);
+  useEffect(() => writeBool('sidebar_open', desktopSidebarOpen), [desktopSidebarOpen]);
   useEffect(() => {
     setAudioMuted(muted);
     writeBool('muted', muted);
@@ -315,7 +319,7 @@ export default function App() {
     const len = pool.length;
     const startIdx = topicIndexRef.current % len;
     const { totalSteps, landIndex } = buildSpinPlan(startIdx, len);
-    const durationMs = quickSpin ? 1800 : 4200;
+    const durationMs = quickSpin ? 1800 : 4800;
     const startTime = performance.now();
     let lastStep = -1;
     let finished = false;
@@ -362,11 +366,16 @@ export default function App() {
     spinTimeoutRef.current = setTimeout(finish, durationMs + 300);
   }, [isOverlayOpen, mode, quickSpin, spinning]);
 
-  // Mode change handler
   const handleSelectMode = (nextMode) => {
     if (isBusy || nextMode === mode) return;
     setMode(nextMode);
-    if (nextMode === 'deep-research' && !activeDeck.isCustom && activeDeck.id !== 'deep-research' && activeDeck.id !== 'history' && activeDeck.id !== 'literature') {
+    if (
+      nextMode === 'deep-research' &&
+      !activeDeck.isCustom &&
+      activeDeck.id !== 'deep-research' &&
+      activeDeck.id !== 'history' &&
+      activeDeck.id !== 'literature'
+    ) {
       const drDeck = BUILTIN_DECKS.find((d) => d.id === 'deep-research');
       if (drDeck) {
         setActiveDeckId(drDeck.id);
@@ -390,7 +399,6 @@ export default function App() {
     }
   };
 
-  // Deck select handler
   const handleSelectDeck = (deckId) => {
     if (isBusy) return;
     const found = allDecks.find((d) => d.id === deckId);
@@ -412,7 +420,6 @@ export default function App() {
     }
   };
 
-  // Save session + optional IndexedDB audio
   const handleSaveSession = useCallback(
     async ({ rating, notes, transcript, wpm, fillerCount }) => {
       const id = `sess-${Date.now()}`;
@@ -440,7 +447,7 @@ export default function App() {
         hasAudio,
       };
       setSessions((prev) => [entry, ...prev].slice(0, 60));
-      showToast('Session saved to history');
+      showToast('Session saved');
     },
     [
       activeDeck,
@@ -545,7 +552,7 @@ export default function App() {
     );
     setDisplayTopic(promptText);
     setLandedTopic(promptText);
-    showToast('Prompt added & loaded');
+    showToast('Prompt added');
   };
 
   const handleExportData = () => {
@@ -609,6 +616,24 @@ export default function App() {
     showToast('Session history cleared');
   };
 
+  const handleToggleSound = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    setAudioMuted(nextMuted);
+    if (!nextMuted) {
+      warmAudio();
+      playLandingChime();
+    }
+  };
+
+  const handleOpenDecks = () => {
+    if (window.innerWidth <= 980) {
+      setMobileDrawerOpen(true);
+    } else {
+      setDesktopSidebarOpen((v) => !v);
+    }
+  };
+
   const activeModeObj = PRACTICE_MODES.find((m) => m.id === mode) || PRACTICE_MODES[0];
   const startLabel =
     mode === 'deep-research'
@@ -616,7 +641,7 @@ export default function App() {
       : `Start ${formatDurationLabel(speechSeconds)} timer`;
 
   return (
-    <div className="studio-shell">
+    <div className={`studio-shell ${desktopSidebarOpen ? 'has-sidebar' : 'sidebar-hidden'}`}>
       <div className="atmosphere" aria-hidden="true" />
 
       <DeckRail
@@ -625,7 +650,9 @@ export default function App() {
         activeDeckId={activeDeck.id}
         disabled={isBusy}
         sessions={sessions}
+        desktopOpen={desktopSidebarOpen}
         mobileOpen={mobileDrawerOpen}
+        onToggleDesktop={() => setDesktopSidebarOpen((v) => !v)}
         onCloseMobile={() => setMobileDrawerOpen(false)}
         onSelectDeck={handleSelectDeck}
         onCreateDeck={() => setDeckModalState({ mode: 'new' })}
@@ -637,50 +664,42 @@ export default function App() {
           setLandedTopic(sess.topic);
           if (sess.mode) setMode(sess.mode);
           if (sess.frameworkId) setFrameworkId(sess.frameworkId);
-          showToast('Prompt loaded — ready when you are');
+          showToast('Prompt loaded');
         }}
         onDeleteSession={handleDeleteSession}
         onClearSessions={handleClearSessions}
       />
 
       <div className="studio-main">
+        {/* Clean corner toggle that never shifts the centered Unprompted header */}
+        {!desktopSidebarOpen && (
+          <button
+            type="button"
+            className="sidebar-show-btn desktop-only-btn"
+            onClick={() => setDesktopSidebarOpen(true)}
+            aria-label="Show decks sidebar"
+            title="Show decks & sessions sidebar"
+          >
+            <span aria-hidden="true">☰</span>
+            <span>Decks</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="sidebar-show-btn mobile-only-btn"
+          onClick={() => setMobileDrawerOpen(true)}
+          aria-label="Open decks drawer"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Decks</span>
+        </button>
+
         <header className="brand" inert={isOverlayOpen ? '' : undefined}>
-          <div className="brand-top-row">
-            <button
-              type="button"
-              className="mobile-decks-btn"
-              onClick={() => setMobileDrawerOpen(true)}
-            >
-              <span>{activeDeck.emoji}</span>
-              <span>Decks</span>
-            </button>
-
-            <div className="brand-center">
-              <p className="brand-mark">Unprompted</p>
-              <h1 className="brand-line">
-                your personal speaking studio · {sessions.length}{' '}
-                {sessions.length === 1 ? 'rep' : 'reps'} logged
-              </h1>
-            </div>
-
-            <SettingsModal
-              speechSeconds={speechSeconds}
-              researchSeconds={researchSeconds}
-              prepSeconds={prepSeconds}
-              recordMic={recordMic}
-              quickSpin={quickSpin}
-              muted={muted}
-              onChangeSpeech={setSpeechSeconds}
-              onChangeResearch={setResearchSeconds}
-              onChangePrep={setPrepSeconds}
-              onChangeRecordMic={setRecordMic}
-              onChangeQuickSpin={setQuickSpin}
-              onChangeMuted={setMuted}
-              onExportData={handleExportData}
-              onImportData={handleImportData}
-              disabled={isBusy}
-            />
-          </div>
+          <p className="brand-mark">Unprompted</p>
+          <h1 className="brand-line">
+            speaking practice
+            {sessions.length > 0 && ` · ${sessions.length} ${sessions.length === 1 ? 'rep' : 'reps'}`}
+          </h1>
         </header>
 
         <main className="stage" inert={isOverlayOpen ? '' : undefined}>
@@ -688,29 +707,26 @@ export default function App() {
             <ModeSwitch value={mode} onChange={handleSelectMode} disabled={isBusy} />
             <p className="mode-blurb">{activeModeObj.blurb}</p>
 
-            <div className="active-deck-pill-row">
+            <div className="selectors-row">
               <button
                 type="button"
-                className="active-deck-pill"
+                className="niche-trigger deck-pill-btn"
                 disabled={isBusy}
-                onClick={() => setMobileDrawerOpen(true)}
-                title="Switch topic deck"
+                onClick={handleOpenDecks}
+                title="Switch or edit topic decks"
               >
-                <span>{activeDeck.emoji}</span>
-                <span>{activeDeck.label}</span>
-                <span className="pill-sub">{activeDeck.topics.length} prompts</span>
+                <span className="niche-emoji" aria-hidden="true">
+                  {activeDeck.emoji}
+                </span>
+                <span className="niche-label">{activeDeck.label}</span>
+                <span className="niche-caret" aria-hidden="true" />
               </button>
 
-              {activeDeck.isCustom && (
-                <button
-                  type="button"
-                  className="pill-edit-link"
-                  disabled={isBusy}
-                  onClick={() => setDeckModalState({ mode: 'edit', deck: activeDeck })}
-                >
-                  Edit deck
-                </button>
-              )}
+              <FrameworkBar
+                value={frameworkId}
+                onChange={setFrameworkId}
+                disabled={isBusy}
+              />
             </div>
           </div>
 
@@ -719,7 +735,7 @@ export default function App() {
             aria-label="Topic reel"
           >
             <p className="reel-eyebrow">
-              {spinning ? 'Drawing…' : landedTopic ? 'Your prompt' : 'Ready to spin'}
+              {spinning ? 'Drawing…' : landedTopic ? 'Your topic' : 'Ready'}
             </p>
             <p className="reel-phrase" key={spinTickKey}>
               {displayTopic}
@@ -727,7 +743,6 @@ export default function App() {
 
             {mode === 'word-sprint' && landedTopic && !spinning && (
               <div className="stage-cues" aria-label="Word sprint anchor words">
-                <span className="stage-cues-lbl">Anchor words:</span>
                 {wordCues.map((w) => (
                   <span key={w} className="stage-cue-chip">
                     {w}
@@ -740,12 +755,6 @@ export default function App() {
           <p className="sr-only" aria-live="polite">
             {landedTopic ? `Your topic: ${landedTopic}` : ''}
           </p>
-
-          <FrameworkBar
-            value={frameworkId}
-            onChange={setFrameworkId}
-            disabled={isBusy}
-          />
 
           <div className="actions">
             <button
@@ -764,12 +773,48 @@ export default function App() {
             >
               {startLabel}
             </button>
-          </div>
 
-          <p className="shortcut-hint" aria-hidden="true">
-            Press <kbd>Space</kbd> to spin {landedTopic ? '· Enter to start' : ''} ·{' '}
-            {recordMic ? '🎙️ Mic playback on' : 'Mic playback off'}
-          </p>
+            <SettingsModal
+              speechSeconds={speechSeconds}
+              researchSeconds={researchSeconds}
+              prepSeconds={prepSeconds}
+              recordMic={recordMic}
+              quickSpin={quickSpin}
+              muted={muted}
+              onChangeSpeech={setSpeechSeconds}
+              onChangeResearch={setResearchSeconds}
+              onChangePrep={setPrepSeconds}
+              onChangeRecordMic={setRecordMic}
+              onChangeQuickSpin={setQuickSpin}
+              onChangeMuted={setMuted}
+              onExportData={handleExportData}
+              onImportData={handleImportData}
+              disabled={isBusy}
+            />
+
+            <button
+              type="button"
+              className={`settings-trigger sound-trigger ${muted ? 'is-muted' : ''}`}
+              onClick={handleToggleSound}
+              disabled={isBusy}
+              aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+              title={muted ? 'Sound off (click to enable)' : 'Sound on (click to mute)'}
+            >
+              {muted ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                  <path d="m22 9-6 6" />
+                  <path d="m16 9 6 6" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+              )}
+            </button>
+          </div>
         </main>
       </div>
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getFramework, getStageProgressIndex } from '../data/frameworks';
 import { countFillers, countWords } from '../hooks/useVoiceRecorder';
 import { formatDurationLabel, formatMMSS } from '../utils/time';
@@ -106,7 +107,7 @@ export default function TimerOverlay({
           ? 'Session review'
           : mode === 'word-sprint'
             ? 'Word sprint'
-            : 'Speaking';
+            : 'Speech timer';
 
   const ringClass = isResearch
     ? 'is-research'
@@ -116,10 +117,19 @@ export default function TimerOverlay({
         ? 'is-done'
         : 'is-live';
 
-  const micAuraScale = isSpeech && recorder.status === 'recording' ? 1 + recorder.audioLevel * 0.14 : 1;
-  const micAuraOpacity = isSpeech && recorder.status === 'recording' ? 0.18 + recorder.audioLevel * 0.45 : 0;
+  const statusText = paused
+    ? 'Paused.'
+    : isPrep
+      ? 'Gather your thoughts.'
+      : isResearch
+        ? 'Research.'
+        : isReady
+          ? 'Research done.'
+          : isDone
+            ? 'Time.'
+            : 'Speak.';
 
-  return (
+  return createPortal(
     <div
       className={`timer-overlay ${ringClass} ${paused ? 'is-paused' : ''}`}
       role="dialog"
@@ -127,28 +137,14 @@ export default function TimerOverlay({
       aria-label={phaseTitle}
     >
       <div className="timer-overlay-inner">
-        <div className="timer-top-meta">
-          <span className="timer-phase-badge">{phaseTitle}</span>
-          {isSpeech && recordMicEnabled && (
-            <span className={`mic-pill ${recorder.status === 'recording' ? 'is-hot' : ''}`}>
-              <span className="mic-dot" aria-hidden="true" />
-              {recorder.status === 'recording'
-                ? 'Recording'
-                : recorder.status === 'paused'
-                  ? 'Mic paused'
-                  : recorder.status === 'error'
-                    ? 'Mic off'
-                    : 'Mic ready'}
-            </span>
-          )}
-        </div>
+        <p className="timer-topic">{topic}</p>
 
-        <h2 className="timer-topic">{topic}</h2>
+        {isResearch && <p className="timer-phase">Researching</p>}
+        {isPrep && <p className="timer-phase is-prep-lbl">Prep</p>}
 
         {/* Word Sprint Surprise Anchor Words */}
         {mode === 'word-sprint' && wordCues.length > 0 && !isDone && (
           <div className="word-cues-bar" aria-label="Anchor words to weave in">
-            <span className="word-cues-label">Weave in:</span>
             <div className="word-cues-list">
               {wordCues.map((word, idx) => {
                 const stateClass = isPrep
@@ -192,67 +188,49 @@ export default function TimerOverlay({
             {activeStage && <p className="stage-cue-line">{activeStage.cue}</p>}
             {isPrep && (
               <p className="stage-cue-line">
-                Framework: <strong>{fw.label}</strong> — find your opening line.
+                {fw.label} — find your opening line.
               </p>
             )}
           </div>
         )}
 
-        {/* Countdown Ring (hidden in 'done' review mode so player & notes shine) */}
+        {/* Crisp Countdown Ring */}
         {!isDone && (
-          <div className="timer-ring-wrap">
-            <div
-              className="timer-mic-aura"
-              aria-hidden="true"
-              style={{
-                transform: `scale(${micAuraScale})`,
-                opacity: micAuraOpacity,
-              }}
-            />
-            <div className="timer-ring" style={{ '--p': progress }} role="timer">
-              <div className="timer-ring-center">
-                <span className="timer-digits">{formatMMSS(remainingSeconds)}</span>
-                <span className="timer-substatus">
-                  {paused
-                    ? 'Paused'
-                    : isPrep
-                      ? 'Gather thoughts'
-                      : isResearch
-                        ? 'Research & outline'
-                        : isReady
-                          ? 'Take a breath'
-                          : 'Speak'}
-                </span>
-              </div>
-            </div>
+          <div className="timer-ring" style={{ '--p': progress }} role="timer">
+            <span className="timer-digits">{formatMMSS(remainingSeconds)}</span>
           </div>
         )}
 
-        {/* Live speech transcript / filler pill when SpeechRecognition is available */}
-        {isSpeech && wordsSpoken > 0 && (
-          <p className="live-metrics-line" aria-live="off">
-            <span>{wordsSpoken} words</span>
-            {wpm && <span>· ~{wpm} wpm</span>}
-            {fillerCount > 0 && <span>· {fillerCount} filler{fillerCount === 1 ? '' : 's'}</span>}
-          </p>
-        )}
-
-        {isSpeech && recorder.errorMessage && (
-          <p className="mic-warning">{recorder.errorMessage}</p>
+        {!isDone && (
+          <div className="timer-status-row">
+            <p className="timer-status" aria-live="polite">
+              {statusText}
+            </p>
+            {isSpeech && recordMicEnabled && recorder.status === 'recording' && (
+              <span
+                className="mic-live-badge"
+                style={{ '--lvl': recorder.audioLevel }}
+                title="Recording audio for playback"
+              >
+                <span className="mic-dot" aria-hidden="true" />
+                Rec
+              </span>
+            )}
+          </div>
         )}
 
         {/* Deep Research Scratchpad */}
         {(isResearch || isReady || (isSpeech && researchNotes.trim())) && (
           <div className="scratchpad-wrap">
             <label className="scratchpad-label" htmlFor="research-scratchpad">
-              {isResearch ? 'Quick outline (carried into your speech)' : 'Your outline'}
+              {isResearch ? 'Outline notes (carried into your speech)' : 'Your outline'}
             </label>
             <textarea
               id="research-scratchpad"
               className="scratchpad-textarea"
-              rows={isSpeech ? 3 : 4}
+              rows={isSpeech ? 2 : 3}
               readOnly={isSpeech}
-              placeholder="Jot 3 crisp bullets: Hook, Core Insight, Concrete Example…"
+              placeholder="Jot 3 crisp bullets: Hook, Core Insight, Example…"
               value={researchNotes}
               onChange={(e) => onChangeResearchNotes(e.target.value)}
             />
@@ -261,7 +239,7 @@ export default function TimerOverlay({
 
         {isReady && (
           <p className="timer-next">
-            Up next: {formatDurationLabel(speechTargetSeconds)} to speak ({fw.shortLabel}).
+            Up next: {formatDurationLabel(speechTargetSeconds)} to speak.
           </p>
         )}
 
@@ -294,13 +272,13 @@ export default function TimerOverlay({
             {recorder.audioUrl ? (
               <div className="playback-card">
                 <div className="playback-head">
-                  <span className="playback-title">Listen back to yourself</span>
+                  <span className="playback-title">Listen back</span>
                   <a
                     className="playback-download"
                     href={recorder.audioUrl}
                     download={`unprompted-${Date.now()}.webm`}
                   >
-                    Download audio
+                    Download
                   </a>
                 </div>
                 <audio className="playback-audio" controls src={recorder.audioUrl} />
@@ -309,21 +287,21 @@ export default function TimerOverlay({
               <p className="playback-empty">
                 {recorder.errorMessage ||
                   (recordMicEnabled
-                    ? 'No audio captured for this take.'
-                    : 'Mic recording is off — enable it in Settings to hear yourself back.')}
+                    ? 'No microphone audio captured for this take.'
+                    : 'Microphone recording is off in Settings.')}
               </p>
             )}
 
             {recorder.transcript && (
               <details className="transcript-details">
-                <summary>View rough transcript ({wordsSpoken} words)</summary>
+                <summary>Transcript ({wordsSpoken} words)</summary>
                 <p className="transcript-body">{recorder.transcript}</p>
               </details>
             )}
 
             <div className="review-reflection">
               <div className="rating-row">
-                <span className="duration-label">How crisp did it feel?</span>
+                <span className="duration-label">Confidence</span>
                 <div className="rating-stars" role="group" aria-label="Confidence rating">
                   {[1, 2, 3, 4, 5].map((num) => (
                     <button
@@ -341,7 +319,7 @@ export default function TimerOverlay({
               <textarea
                 className="scratchpad-textarea"
                 rows={2}
-                placeholder="Quick note: What landed? What would you tighten on take two?"
+                placeholder="Quick reflection: what landed, what would you tighten?"
                 value={reflection}
                 onChange={(e) => setReflection(e.target.value)}
               />
@@ -406,20 +384,20 @@ export default function TimerOverlay({
             <>
               <button
                 type="button"
-                className="btn secondary"
+                className="btn primary"
                 ref={primaryBtnRef}
-                onClick={onTogglePause}
+                onClick={onFinishSpeechEarly}
               >
+                Finish
+              </button>
+              <button type="button" className="btn secondary" onClick={onTogglePause}>
                 {paused ? 'Resume' : 'Pause'}
               </button>
               <button type="button" className="btn secondary" onClick={onAddThirtySeconds}>
                 +30s
               </button>
-              <button type="button" className="btn primary" onClick={onFinishSpeechEarly}>
-                Finish &amp; listen back
-              </button>
               <button type="button" className="btn ghost" onClick={onClose}>
-                Cancel
+                Close
               </button>
             </>
           )}
@@ -439,19 +417,20 @@ export default function TimerOverlay({
                 className="btn secondary"
                 onClick={() => handleSave(onRetryTopic)}
               >
-                Retry same topic
+                Retry
               </button>
               <button
                 type="button"
                 className="btn ghost"
                 onClick={() => handleSave(onClose)}
               >
-                Save &amp; close
+                Close
               </button>
             </>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
