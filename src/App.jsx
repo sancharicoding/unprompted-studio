@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DeckDropdown from './components/DeckDropdown';
 import DeckEditorModal from './components/DeckEditorModal';
 import DeckRail from './components/DeckRail';
 import FrameworkBar from './components/FrameworkBar';
@@ -73,10 +74,10 @@ export default function App() {
     readNumber('prep_seconds', 0, 0, 60)
   );
   const [recordMic, setRecordMic] = useState(() => readBool('record_mic', true));
-  const [quickSpin, setQuickSpin] = useState(() => readBool('quick_spin', false));
+  const [quickSpin, setQuickSpin] = useState(() => readBool('quick_spin_v2', true));
   const [muted, setMuted] = useState(() => readBool('muted', false));
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() =>
-    readBool('sidebar_open', true)
+    readBool('sidebar_open_v2', false)
   );
 
   // Sessions history
@@ -138,8 +139,8 @@ export default function App() {
   useEffect(() => writeNumber('research_seconds', researchSeconds), [researchSeconds]);
   useEffect(() => writeNumber('prep_seconds', prepSeconds), [prepSeconds]);
   useEffect(() => writeBool('record_mic', recordMic), [recordMic]);
-  useEffect(() => writeBool('quick_spin', quickSpin), [quickSpin]);
-  useEffect(() => writeBool('sidebar_open', desktopSidebarOpen), [desktopSidebarOpen]);
+  useEffect(() => writeBool('quick_spin_v2', quickSpin), [quickSpin]);
+  useEffect(() => writeBool('sidebar_open_v2', desktopSidebarOpen), [desktopSidebarOpen]);
   useEffect(() => {
     setAudioMuted(muted);
     writeBool('muted', muted);
@@ -158,6 +159,7 @@ export default function App() {
 
   const isOverlayOpen = phase !== 'idle';
   const isBusy = spinning || isOverlayOpen;
+  const currentTopic = landedTopic || displayTopic;
 
   const stopTimerInterval = useCallback(() => {
     if (timerIntervalRef.current !== null) {
@@ -245,8 +247,11 @@ export default function App() {
   }, [researchSeconds, stopTimerInterval]);
 
   const startPractice = useCallback(() => {
-    if (!landedTopic || isBusy) return;
+    if (!currentTopic || isBusy) return;
     warmAudio();
+    if (!landedTopic) {
+      setLandedTopic(displayTopic);
+    }
     setResearchNotes('');
     if (mode === 'deep-research') {
       beginResearchPhase();
@@ -259,6 +264,8 @@ export default function App() {
     beginPrepPhase,
     beginResearchPhase,
     beginSpeechPhase,
+    currentTopic,
+    displayTopic,
     isBusy,
     landedTopic,
     mode,
@@ -431,7 +438,7 @@ export default function App() {
       const entry = {
         id,
         createdAt: new Date().toISOString(),
-        topic: landedTopic || displayTopic,
+        topic: currentTopic,
         deckId: activeDeck.id,
         deckLabel: activeDeck.label,
         deckEmoji: activeDeck.emoji,
@@ -452,9 +459,8 @@ export default function App() {
     [
       activeDeck,
       actualSpokenSeconds,
-      displayTopic,
+      currentTopic,
       frameworkId,
-      landedTopic,
       mode,
       recorder.audioBlob,
       showToast,
@@ -483,7 +489,7 @@ export default function App() {
         } else if (!spinning) {
           handleSpin();
         }
-      } else if (e.key === 'Enter' && !isOverlayOpen && landedTopic && !spinning) {
+      } else if (e.key === 'Enter' && !isOverlayOpen && !spinning) {
         e.preventDefault();
         startPractice();
       }
@@ -496,7 +502,6 @@ export default function App() {
     handleSpin,
     handleTogglePause,
     isOverlayOpen,
-    landedTopic,
     spinning,
     startPractice,
   ]);
@@ -626,11 +631,11 @@ export default function App() {
     }
   };
 
-  const handleOpenDecks = () => {
+  const handleOpenSidebar = () => {
     if (window.innerWidth <= 980) {
       setMobileDrawerOpen(true);
     } else {
-      setDesktopSidebarOpen((v) => !v);
+      setDesktopSidebarOpen(true);
     }
   };
 
@@ -671,24 +676,23 @@ export default function App() {
       />
 
       <div className="studio-main">
-        {/* Clean corner toggle that never shifts the centered Unprompted header */}
         {!desktopSidebarOpen && (
           <button
             type="button"
             className="sidebar-show-btn desktop-only-btn"
             onClick={() => setDesktopSidebarOpen(true)}
-            aria-label="Show decks sidebar"
-            title="Show decks & sessions sidebar"
+            aria-label="Open decks and history"
+            title="My Decks & Session History"
           >
             <span aria-hidden="true">☰</span>
-            <span>Decks</span>
+            <span>My Decks</span>
           </button>
         )}
         <button
           type="button"
           className="sidebar-show-btn mobile-only-btn"
           onClick={() => setMobileDrawerOpen(true)}
-          aria-label="Open decks drawer"
+          aria-label="Open decks and history"
         >
           <span aria-hidden="true">☰</span>
           <span>Decks</span>
@@ -707,27 +711,15 @@ export default function App() {
             <ModeSwitch value={mode} onChange={handleSelectMode} disabled={isBusy} />
             <p className="mode-blurb">{activeModeObj.blurb}</p>
 
-            <div className="selectors-row">
-              <button
-                type="button"
-                className="niche-trigger deck-pill-btn"
-                disabled={isBusy}
-                onClick={handleOpenDecks}
-                title="Switch or edit topic decks"
-              >
-                <span className="niche-emoji" aria-hidden="true">
-                  {activeDeck.emoji}
-                </span>
-                <span className="niche-label">{activeDeck.label}</span>
-                <span className="niche-caret" aria-hidden="true" />
-              </button>
-
-              <FrameworkBar
-                value={frameworkId}
-                onChange={setFrameworkId}
-                disabled={isBusy}
-              />
-            </div>
+            <DeckDropdown
+              customDecks={customDecks}
+              builtinDecks={BUILTIN_DECKS}
+              activeDeck={activeDeck}
+              disabled={isBusy}
+              onSelectDeck={handleSelectDeck}
+              onCreateDeck={() => setDeckModalState({ mode: 'new' })}
+              onOpenSidebar={handleOpenSidebar}
+            />
           </div>
 
           <section
@@ -741,7 +733,7 @@ export default function App() {
               {displayTopic}
             </p>
 
-            {mode === 'word-sprint' && landedTopic && !spinning && (
+            {mode === 'word-sprint' && !spinning && (
               <div className="stage-cues" aria-label="Word sprint anchor words">
                 {wordCues.map((w) => (
                   <span key={w} className="stage-cue-chip">
@@ -769,7 +761,7 @@ export default function App() {
               type="button"
               className="btn secondary"
               onClick={startPractice}
-              disabled={!landedTopic || isBusy}
+              disabled={isBusy}
             >
               {startLabel}
             </button>
@@ -815,6 +807,12 @@ export default function App() {
               )}
             </button>
           </div>
+
+          <FrameworkBar
+            value={frameworkId}
+            onChange={setFrameworkId}
+            disabled={isBusy}
+          />
         </main>
       </div>
 
@@ -823,7 +821,7 @@ export default function App() {
           phase={phase}
           paused={paused}
           mode={mode}
-          topic={landedTopic || displayTopic}
+          topic={currentTopic}
           wordCues={wordCues}
           frameworkId={frameworkId}
           remainingSeconds={remainingSeconds}

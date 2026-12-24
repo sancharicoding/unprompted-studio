@@ -36,29 +36,28 @@ export default function FrameworkBar({ value, onChange, disabled }) {
   }, [disabled, open]);
 
   return (
-    <div className={`niche-select framework-select ${open ? 'is-open' : ''}`} ref={wrapRef}>
+    <div className={`framework-subtle ${open ? 'is-open' : ''}`} ref={wrapRef}>
       <button
         type="button"
-        className="niche-trigger"
+        className="framework-subtle-btn"
         ref={triggerRef}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={`Speaking framework: ${active.label}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="niche-emoji" aria-hidden="true">
-          🧭
+        <span className="framework-subtle-k">Guide:</span>
+        <span className="framework-subtle-v">{active.shortLabel}</span>
+        <span className="framework-subtle-caret" aria-hidden="true">
+          ▾
         </span>
-        <span className="niche-label">{active.shortLabel}</span>
-        <span className="niche-caret" aria-hidden="true" />
       </button>
 
       {open && (
         <div
           id={menuId}
-          className="niche-menu framework-menu"
+          className="niche-menu framework-up-menu"
           role="listbox"
           aria-label="Speaking framework"
         >
@@ -70,7 +69,7 @@ export default function FrameworkBar({ value, onChange, disabled }) {
                 type="button"
                 role="option"
                 aria-selected={isSelected}
-                className={`niche-option framework-option ${isSelected ? 'is-active' : ''}`}
+                className={`niche-option ${isSelected ? 'is-active' : ''}`}
                 onClick={() => {
                   onChange(fw.id);
                   setOpen(false);

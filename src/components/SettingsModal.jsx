@@ -194,7 +194,7 @@ export default function SettingsModal({
                     checked={quickSpin}
                     onChange={(e) => onChangeQuickSpin(e.target.checked)}
                   />
-                  <span>Quick spin animation (1.8s instead of 4.2s)</span>
+                  <span>Fast spin animation (1.8s)</span>
                 </label>
 
                 <label className="settings-check" htmlFor={muteId}>
