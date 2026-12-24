@@ -20,6 +20,7 @@ import {
   playPrepEndCue,
   playSpinTick,
   playTimerComplete,
+  playUiTap,
   setMuted as setAudioMuted,
   warmAudio,
 } from './utils/audio';
@@ -506,6 +507,30 @@ export default function App() {
     startPractice,
   ]);
 
+  // Tactile click sounds on every interactive button, option, radio, or tab
+  useEffect(() => {
+    const onGlobalClick = (e) => {
+      const target = e.target?.closest?.(
+        'button:not(:disabled), [role="option"], [role="radio"], [role="tab"]'
+      );
+      if (!target) return;
+      const soundType = target.getAttribute('data-sound');
+      if (soundType === 'none') return;
+      if (soundType === 'switch' || soundType === 'confirm' || soundType === 'back') {
+        playUiTap(soundType);
+        return;
+      }
+      const role = target.getAttribute('role');
+      if (role === 'radio' || role === 'tab') {
+        playUiTap('switch');
+      } else {
+        playUiTap('tap');
+      }
+    };
+    document.addEventListener('click', onGlobalClick, true);
+    return () => document.removeEventListener('click', onGlobalClick, true);
+  }, []);
+
   // Custom deck CRUD
   const handleSaveDeck = (savedDeck) => {
     setCustomDecks((prev) => {
@@ -760,6 +785,7 @@ export default function App() {
             <button
               type="button"
               className="btn secondary"
+              data-sound="confirm"
               onClick={startPractice}
               disabled={isBusy}
             >
@@ -787,6 +813,7 @@ export default function App() {
             <button
               type="button"
               className={`settings-trigger sound-trigger ${muted ? 'is-muted' : ''}`}
+              data-sound="none"
               onClick={handleToggleSound}
               disabled={isBusy}
               aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}

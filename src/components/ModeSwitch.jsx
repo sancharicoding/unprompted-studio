@@ -1,12 +1,33 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { PRACTICE_MODES } from '../data/decks';
 
 export default function ModeSwitch({ value, onChange, disabled }) {
+  const wrapRef = useRef(null);
   const buttonsRef = useRef([]);
+  const [thumbStyle, setThumbStyle] = useState({ left: 4, width: 0, ready: false });
+
   const activeIndex = Math.max(
     0,
     PRACTICE_MODES.findIndex((m) => m.id === value)
   );
+
+  useLayoutEffect(() => {
+    const updateThumb = () => {
+      const btn = buttonsRef.current[activeIndex];
+      if (!btn) return;
+      setThumbStyle({
+        left: btn.offsetLeft,
+        width: btn.offsetWidth,
+        ready: true,
+      });
+    };
+
+    updateThumb();
+    if (typeof ResizeObserver === 'undefined' || !wrapRef.current) return;
+    const ro = new ResizeObserver(updateThumb);
+    ro.observe(wrapRef.current);
+    return () => ro.disconnect();
+  }, [activeIndex, value]);
 
   const moveFocus = (nextIdx) => {
     const wrapped = (nextIdx + PRACTICE_MODES.length) % PRACTICE_MODES.length;
@@ -16,10 +37,10 @@ export default function ModeSwitch({ value, onChange, disabled }) {
 
   return (
     <div
+      ref={wrapRef}
       className={`mode-switch ${disabled ? 'is-disabled' : ''}`}
       role="radiogroup"
       aria-label="Practice mode"
-      style={{ '--count': PRACTICE_MODES.length }}
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
           e.preventDefault();
@@ -31,9 +52,12 @@ export default function ModeSwitch({ value, onChange, disabled }) {
       }}
     >
       <span
-        className="mode-thumb"
+        className={`mode-thumb ${thumbStyle.ready ? 'is-ready' : ''}`}
         aria-hidden="true"
-        style={{ '--i': activeIndex }}
+        style={{
+          transform: `translateX(${thumbStyle.left - 4}px)`,
+          width: `${thumbStyle.width}px`,
+        }}
       />
       {PRACTICE_MODES.map((mode, index) => {
         const isActive = mode.id === value;
@@ -45,6 +69,7 @@ export default function ModeSwitch({ value, onChange, disabled }) {
             aria-checked={isActive}
             tabIndex={isActive ? 0 : -1}
             disabled={disabled}
+            data-sound="switch"
             ref={(el) => {
               buttonsRef.current[index] = el;
             }}

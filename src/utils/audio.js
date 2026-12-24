@@ -59,7 +59,7 @@ function playTone(ctx, freq, startTime, duration, type, peakGain, destination) {
   osc.type = type;
   osc.frequency.setValueAtTime(freq, startTime);
   gain.gain.setValueAtTime(0.0001, startTime);
-  gain.gain.exponentialRampToValueAtTime(peakGain, startTime + 0.01);
+  gain.gain.exponentialRampToValueAtTime(peakGain, startTime + 0.008);
   gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
   osc.connect(gain);
   gain.connect(destination);
@@ -67,35 +67,113 @@ function playTone(ctx, freq, startTime, duration, type, peakGain, destination) {
   osc.stop(startTime + duration + 0.02);
 }
 
-export function playSpinTick(intensity = 1) {
+function playFilteredClick(ctx, freq, q, dur, peakGain) {
+  const now = ctx.currentTime;
+  const length = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(freq, now);
+  filter.Q.value = q;
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.001);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  src.start(now);
+  src.stop(now + dur + 0.01);
+}
+
+/**
+ * Tactile studio UI click sounds matching the warm mechanical / chime palette.
+ * Variants: 'tap' | 'switch' | 'confirm' | 'back'
+ */
+export function playUiTap(variant = 'tap') {
   withReadyAudio((ctx) => {
     const now = ctx.currentTime;
-    const dur = 0.018;
-    const length = Math.max(1, Math.floor(ctx.sampleRate * dur));
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+
+    if (variant === 'switch') {
+      playFilteredClick(ctx, 2600 + Math.random() * 350, 1.4, 0.012, 0.24);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(560, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.028);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.05);
+      return;
     }
 
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    if (variant === 'confirm') {
+      playFilteredClick(ctx, 2100, 1.2, 0.014, 0.22);
+      const master = ctx.createGain();
+      master.gain.value = 0.34;
+      master.connect(ctx.destination);
+      playTone(ctx, 523.25, now, 0.14, 'sine', 0.2, master);
+      playTone(ctx, 659.25, now + 0.05, 0.22, 'sine', 0.22, master);
+      return;
+    }
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(2200 + Math.random() * 800, now);
-    filter.Q.value = 1.2;
+    if (variant === 'back') {
+      playFilteredClick(ctx, 1450, 1.1, 0.012, 0.18);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.1, now + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.06);
+      return;
+    }
 
+    // Default warm tactile key click
+    playFilteredClick(ctx, 1950 + Math.random() * 400, 1.3, 0.013, 0.26);
+    const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(390, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.028);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.55 * Math.max(0.2, intensity), now + 0.001);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-    src.connect(filter);
-    filter.connect(gain);
+    gain.gain.exponentialRampToValueAtTime(0.11, now + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+    osc.connect(gain);
     gain.connect(ctx.destination);
-    src.start(now);
-    src.stop(now + dur + 0.01);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  });
+}
+
+export function playSpinTick(intensity = 1) {
+  withReadyAudio((ctx) => {
+    playFilteredClick(
+      ctx,
+      2200 + Math.random() * 800,
+      1.2,
+      0.018,
+      0.55 * Math.max(0.2, intensity)
+    );
   });
 }
 
